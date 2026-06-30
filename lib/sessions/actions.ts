@@ -205,3 +205,28 @@ export async function finishSession(sessionId: string): Promise<ActionResult> {
 
   redirect(`/session/${sessionId}/report`);
 }
+
+/** Re-run evaluation for a session stuck in 'evaluating' (error recovery). */
+export async function retryEvaluation(
+  sessionId: string,
+): Promise<ActionResult> {
+  const userId = await requireUserId();
+  try {
+    await withServerContext(async () => {
+      const session = await findSessionById(sessionId, userId);
+      if (!session) throw new Error("Session not found.");
+      if (session.status === "completed") return; // nothing to do
+
+      await updateSessionStatus(sessionId, userId, "evaluating");
+      const queued = await trySend(SESSION_COMPLETED, { sessionId, userId });
+      if (!queued) {
+        await evaluateSession({ ...session, status: "evaluating" });
+      }
+    });
+  } catch (err) {
+    log.error("Retry evaluation failed", err);
+    return { error: "Retry failed. Please try again in a moment." };
+  }
+  revalidatePath(`/session/${sessionId}/report`);
+  return undefined;
+}

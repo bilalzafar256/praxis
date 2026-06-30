@@ -12,7 +12,7 @@ import { sessionOptions, type SessionData } from "@/lib/auth/session-config";
  */
 
 // Routes reachable without a session.
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/privacy"];
 
 export default async function proxy(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
@@ -44,7 +44,8 @@ export default async function proxy(req: NextRequest) {
     return redirect;
   }
 
-  if (isAuthenticated && isPublic) {
+  // Bounce already-authenticated users off the login page (but not /privacy).
+  if (isAuthenticated && pathname === "/login") {
     const url = req.nextUrl.clone();
     url.pathname = "/dashboard";
     const redirect = NextResponse.redirect(url);

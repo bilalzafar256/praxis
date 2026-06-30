@@ -1,6 +1,7 @@
 "use client";
 
-import { LogOut, User } from "lucide-react";
+import { LayoutDashboard, LogOut, Settings, Shield, User } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -14,7 +15,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function AppHeader({ username }: { username: string }) {
+export function AppHeader({
+  username,
+  role,
+}: {
+  username: string;
+  role: "user" | "admin";
+}) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
 
@@ -32,9 +39,12 @@ export function AppHeader({ username }: { username: string }) {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--background)]/80 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-        <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">
+        <Link
+          href="/dashboard"
+          className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight"
+        >
           Praxis
-        </span>
+        </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-2">
@@ -44,6 +54,27 @@ export function AppHeader({ username }: { username: string }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Signed in as {username}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/dashboard">
+                <LayoutDashboard />
+                Dashboard
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/settings">
+                <Settings />
+                Settings
+              </Link>
+            </DropdownMenuItem>
+            {role === "admin" ? (
+              <DropdownMenuItem asChild>
+                <Link href="/admin">
+                  <Shield />
+                  Admin
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={(e) => {

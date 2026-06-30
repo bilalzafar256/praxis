@@ -5,7 +5,9 @@ import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { retryEvaluation } from "@/lib/sessions/actions";
 
 /** Polls the session status while the async evaluation runs, then refreshes. */
 export function ReportPreparing({
@@ -16,6 +18,8 @@ export function ReportPreparing({
   topic: string;
 }) {
   const router = useRouter();
+  const [slow, setSlow] = React.useState(false);
+  const [retrying, startRetry] = React.useTransition();
 
   React.useEffect(() => {
     let active = true;
@@ -34,9 +38,12 @@ export function ReportPreparing({
     };
     const interval = setInterval(tick, 2500);
     void tick();
+    // Surface a retry affordance if evaluation is taking unusually long.
+    const slowTimer = setTimeout(() => active && setSlow(true), 90000);
     return () => {
       active = false;
       clearInterval(interval);
+      clearTimeout(slowTimer);
     };
   }, [sessionId, router]);
 
@@ -58,6 +65,25 @@ export function ReportPreparing({
             This usually takes under a minute.
           </p>
         </div>
+        {slow ? (
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              This is taking longer than expected.
+            </p>
+            <Button
+              variant="outline"
+              disabled={retrying}
+              onClick={() =>
+                startRetry(async () => {
+                  await retryEvaluation(sessionId);
+                  router.refresh();
+                })
+              }
+            >
+              {retrying ? "Retrying…" : "Retry evaluation"}
+            </Button>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

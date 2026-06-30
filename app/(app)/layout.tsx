@@ -17,7 +17,7 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <AppHeader username={session.username} />
+      <AppHeader username={session.username} role={session.role} />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
         {children}
       </main>

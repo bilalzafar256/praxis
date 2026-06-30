@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -21,6 +22,18 @@ export default function LoginPage() {
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [deleted, setDeleted] = React.useState(false);
+
+  React.useEffect(() => {
+    // Read without useSearchParams to keep the page statically renderable.
+    // Deferred so the state update isn't synchronous within the effect.
+    const id = requestAnimationFrame(() => {
+      if (new URLSearchParams(window.location.search).has("deleted")) {
+        setDeleted(true);
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,6 +77,11 @@ export default function LoginPage() {
             Focused interview practice.
           </p>
         </div>
+        {deleted ? (
+          <div className="mb-4 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400">
+            Your account and data have been deleted.
+          </div>
+        ) : null}
         <Card>
           <CardHeader>
             <CardTitle>Sign in</CardTitle>
@@ -111,6 +129,11 @@ export default function LoginPage() {
             </form>
           </CardContent>
         </Card>
+        <p className="mt-4 text-center text-xs text-[var(--muted-foreground)]">
+          <Link href="/privacy" className="hover:underline">
+            Privacy notice
+          </Link>
+        </p>
       </motion.div>
     </main>
   );
