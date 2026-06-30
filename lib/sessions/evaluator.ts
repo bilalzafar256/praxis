@@ -57,22 +57,52 @@ function scoreAnswer(
   return Math.round((weighted / (totalWeight * 5)) * 100);
 }
 
+export interface ResolvedQuestionMeta {
+  topic: string;
+  questionType: string;
+  modelAnswerPoints: string[];
+}
+
+/** A question turn carries either a bank id or inline generated metadata. */
+export function resolveQuestionMeta(
+  questionTurn: SessionTurn,
+  bankItem: QuestionBankItem | undefined,
+): ResolvedQuestionMeta {
+  if (bankItem) {
+    return {
+      topic: bankItem.topic,
+      questionType: bankItem.questionType,
+      modelAnswerPoints: Array.isArray(bankItem.modelAnswerPoints)
+        ? (bankItem.modelAnswerPoints as string[])
+        : [],
+    };
+  }
+  const meta = questionTurn.metadata as ResolvedQuestionMeta | null;
+  return {
+    topic: meta?.topic ?? "general",
+    questionType: meta?.questionType ?? "conceptual",
+    modelAnswerPoints: Array.isArray(meta?.modelAnswerPoints)
+      ? meta!.modelAnswerPoints
+      : [],
+  };
+}
+
 async function evaluateOne(
   session: Session,
   questionTurn: SessionTurn,
   answerTurn: SessionTurn,
-  question: QuestionBankItem | undefined,
+  meta: ResolvedQuestionMeta,
 ): Promise<ReportAnswer> {
-  const questionType = question?.questionType ?? "conceptual";
+  const questionType = meta.questionType as Parameters<
+    typeof findActiveRubric
+  >[0];
   const rubric = await findActiveRubric(questionType);
   const criteria = rubric
     ? rubricCriteriaSchema.parse(rubric.criteria)
     : FALLBACK_CRITERIA;
   const rubricVersion = rubric?.version ?? 0;
 
-  const modelPoints = Array.isArray(question?.modelAnswerPoints)
-    ? (question!.modelAnswerPoints as string[])
-    : [];
+  const modelPoints = meta.modelAnswerPoints;
 
   const rubricText = criteria
     .map((c) => `- ${c.key} (${c.label}): ${c.description}`)
@@ -98,7 +128,7 @@ async function evaluateOne(
   return {
     questionTurnId: questionTurn.id,
     answerTurnId: answerTurn.id,
-    topic: question?.topic ?? "general",
+    topic: meta.topic,
     questionType,
     rubricVersion,
     question: questionTurn.content,
@@ -117,7 +147,10 @@ export async function evaluateSession(
   session: Session,
 ): Promise<SessionReport> {
   const turns = await getTurns(session.id);
-  const questionTurns = turns.filter((t) => t.kind === "core_question");
+  // Both core and follow-up questions are graded.
+  const questionTurns = turns.filter(
+    (t) => t.kind === "core_question" || t.kind === "follow_up_question",
+  );
   const answerTurns = turns.filter((t) => t.kind === "user_answer");
   const answerByParent = new Map(
     answerTurns.filter((a) => a.parentTurnId).map((a) => [a.parentTurnId!, a]),
@@ -143,9 +176,12 @@ export async function evaluateSession(
         session,
         p.question,
         p.answer,
-        p.question.questionBankId
-          ? bankById.get(p.question.questionBankId)
-          : undefined,
+        resolveQuestionMeta(
+          p.question,
+          p.question.questionBankId
+            ? bankById.get(p.question.questionBankId)
+            : undefined,
+        ),
       ),
     ),
   );

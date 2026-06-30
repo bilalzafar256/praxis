@@ -18,15 +18,33 @@ import {
  * question turns — each statement is atomic on its own.
  */
 
+export interface QuestionMetadata {
+  topic: string;
+  questionType: string;
+  modelAnswerPoints: string[];
+}
+
 export interface PlannedQuestion {
   prompt: string;
-  questionBankId: string;
+  /** Bank id, or null for an LLM-generated (CV/JD-specific) question. */
+  questionBankId: string | null;
+  /** Set for generated questions so the evaluator knows topic/type/points. */
+  metadata?: QuestionMetadata | null;
 }
+
+/**
+ * Core question i lives at sequence i*SEQ_STEP; its answer at +1; follow-ups
+ * (Phase 3) at +2, +3, … leaving room to interleave without renumbering.
+ */
+export const SEQ_STEP = 100;
 
 export async function createSessionWithQuestions(input: {
   userId: string;
   topicString: string;
   targetQuestionCount: number;
+  followUpBudget: number;
+  cvId?: string | null;
+  jdId?: string | null;
   questions: PlannedQuestion[];
 }): Promise<Session> {
   const db = getDb();
@@ -36,7 +54,9 @@ export async function createSessionWithQuestions(input: {
       userId: input.userId,
       topicString: input.topicString,
       targetQuestionCount: input.targetQuestionCount,
-      followUpBudget: 0, // Phase 3
+      followUpBudget: input.followUpBudget,
+      cvId: input.cvId ?? null,
+      jdId: input.jdId ?? null,
       status: "in_progress",
     })
     .returning();
@@ -47,10 +67,11 @@ export async function createSessionWithQuestions(input: {
   await db.insert(sessionTurns).values(
     input.questions.map((q, i) => ({
       sessionId: session.id,
-      sequence: i * 2,
+      sequence: i * SEQ_STEP,
       kind: "core_question" as const,
       content: q.prompt,
       questionBankId: q.questionBankId,
+      metadata: q.questionBankId ? null : (q.metadata ?? null),
     })),
   );
 

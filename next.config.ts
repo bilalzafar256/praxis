@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "@opentelemetry/sdk-trace-node",
     "@opentelemetry/exporter-trace-otlp-http",
+    "pdf-parse",
+    "pdfjs-dist",
+    "mammoth",
   ],
 };
 

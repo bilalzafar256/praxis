@@ -5,12 +5,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getSession } from "@/lib/auth/session";
+import { findCvById } from "@/lib/db/repositories/cvs";
 import { recordEvent } from "@/lib/db/repositories/events";
+import { findJdById } from "@/lib/db/repositories/job-descriptions";
 import {
   appendAnswer,
   createSessionWithQuestions,
   findSessionById,
 } from "@/lib/db/repositories/sessions";
+import type { CvExtraction, JdExtraction } from "@/lib/extraction/schemas";
 import { logger } from "@/lib/observability/logger";
 import { withServerContext } from "@/lib/observability/server";
 
@@ -18,6 +21,11 @@ import { evaluateSession } from "./evaluator";
 import { planSession } from "./planner";
 
 const log = logger.child("session.actions");
+
+/** Follow-up budget scales with length, capped at 6 (PRD Phase 3). */
+function followUpBudget(targetCount: number): number {
+  return Math.min(6, Math.max(2, Math.floor(targetCount / 2)));
+}
 
 /** User-facing failures are returned, not thrown; success paths redirect. */
 export type ActionResult = { error: string } | undefined;
@@ -33,11 +41,15 @@ async function requireUserId(): Promise<string> {
 const startSchema = z.object({
   topicString: z.string().trim().min(2).max(120),
   targetQuestionCount: z.number().int().min(3).max(30),
+  cvId: z.string().uuid().optional(),
+  jdId: z.string().uuid().optional(),
 });
 
 export async function startSession(input: {
   topicString: string;
   targetQuestionCount: number;
+  cvId?: string;
+  jdId?: string;
 }): Promise<ActionResult> {
   const userId = await requireUserId();
   const parsed = startSchema.safeParse(input);
@@ -48,15 +60,32 @@ export async function startSession(input: {
   let sessionId: string;
   try {
     sessionId = await withServerContext(async () => {
+      // Load CV/JD context for a tailored plan (Phase 2).
+      let cv: CvExtraction | null = null;
+      let jd: JdExtraction | null = null;
+      if (parsed.data.cvId) {
+        const row = await findCvById(parsed.data.cvId, userId);
+        cv = (row?.structuredJson as CvExtraction | undefined) ?? null;
+      }
+      if (parsed.data.jdId) {
+        const row = await findJdById(parsed.data.jdId, userId);
+        jd = (row?.structuredJson as JdExtraction | undefined) ?? null;
+      }
+
       const questions = await planSession({
         userId,
         topicString: parsed.data.topicString,
         targetQuestionCount: parsed.data.targetQuestionCount,
+        cv,
+        jd,
       });
       const session = await createSessionWithQuestions({
         userId,
         topicString: parsed.data.topicString,
         targetQuestionCount: questions.length,
+        followUpBudget: followUpBudget(parsed.data.targetQuestionCount),
+        cvId: parsed.data.cvId ?? null,
+        jdId: parsed.data.jdId ?? null,
         questions,
       });
       await recordEvent("session_started", {

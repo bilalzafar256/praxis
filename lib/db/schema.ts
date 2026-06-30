@@ -130,6 +130,7 @@ export const questionType = pgEnum("question_type", [
 ]);
 export const sessionStatus = pgEnum("session_status", [
   "in_progress",
+  "evaluating",
   "completed",
   "abandoned",
 ]);
@@ -194,8 +195,10 @@ export const sessions = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    cvId: uuid("cv_id"), // Phase 2
-    jdId: uuid("jd_id"), // Phase 2
+    cvId: uuid("cv_id").references(() => cvs.id, { onDelete: "set null" }),
+    jdId: uuid("jd_id").references(() => jobDescriptions.id, {
+      onDelete: "set null",
+    }),
     topicString: text("topic_string"),
     targetQuestionCount: integer("target_question_count").notNull(),
     followUpBudget: integer("follow_up_budget").notNull().default(0),
@@ -232,6 +235,8 @@ export const sessionTurns = pgTable(
       onDelete: "set null",
     }),
     parentTurnId: uuid("parent_turn_id"), // self-ref (answer→question, follow-up→answer)
+    // For generated (non-bank) questions: { topic, questionType, modelAnswerPoints }.
+    metadata: jsonb("metadata"),
     evaluationJson: jsonb("evaluation_json"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -243,8 +248,59 @@ export const sessionTurns = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Phase 2 — CV and JD intelligence
+// ---------------------------------------------------------------------------
+
+export const jdSource = pgEnum("jd_source", ["pasted", "url"]);
+
+// cvs — uploaded CVs with raw text + structured extraction (cached by file hash).
+export const cvs = pgTable(
+  "cvs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    filename: text("filename").notNull(),
+    fileHash: text("file_hash").notNull(), // sha256 of upload — skip re-parsing
+    rawText: text("raw_text").notNull(),
+    structuredJson: jsonb("structured_json"), // CvSchema
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("cvs_user_id_idx").on(t.userId),
+    index("cvs_user_id_hash_idx").on(t.userId, t.fileHash), // cache lookup
+  ],
+);
+
+// job_descriptions — pasted or URL-fetched JDs with structured extraction.
+export const jobDescriptions = pgTable(
+  "job_descriptions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    source: jdSource("source").notNull(),
+    sourceUrl: text("source_url"),
+    rawText: text("raw_text").notNull(),
+    structuredJson: jsonb("structured_json"), // JdSchema
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("job_descriptions_user_id_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
+export type Cv = typeof cvs.$inferSelect;
+export type JobDescription = typeof jobDescriptions.$inferSelect;
 export type Event = typeof events.$inferSelect;
 export type LlmInvocation = typeof llmInvocations.$inferSelect;
 export type QuestionBankItem = typeof questionBank.$inferSelect;

@@ -1,3 +1,4 @@
+import { ArrowRight, FileText } from "lucide-react";
 import Link from "next/link";
 
 import { StartSessionCard } from "@/components/session/start-session-card";
@@ -35,6 +36,23 @@ export default async function DashboardPage() {
       </div>
 
       <StartSessionCard />
+
+      <Link href="/tailored">
+        <Card className="transition-colors hover:border-[var(--primary)]">
+          <CardContent className="flex items-center justify-between gap-4 py-4">
+            <div className="flex items-center gap-3">
+              <FileText className="size-5 text-[var(--primary)]" />
+              <div>
+                <p className="font-medium">Tailored session</p>
+                <p className="text-sm text-[var(--muted-foreground)]">
+                  Upload a CV and paste a JD for questions tuned to both.
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="size-4 text-[var(--muted-foreground)]" />
+          </CardContent>
+        </Card>
+      </Link>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold tracking-tight">Your sessions</h2>
