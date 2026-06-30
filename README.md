@@ -8,7 +8,19 @@ production-grade logging/observability backbone.
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS v4 ·
-Drizzle ORM + Neon Postgres · iron-session + bcryptjs · Axiom + OpenTelemetry.
+Drizzle ORM + Neon Postgres · iron-session + bcryptjs · Vercel AI SDK +
+`@ai-sdk/anthropic` · Inngest · Axiom + OpenTelemetry.
+
+## Features (Phases 0–4)
+
+- **Auth & foundation** — manual users, request-ID-traced structured logging.
+- **Topic practice** — type a topic, run a graded session, get a per-answer report.
+- **CV/JD intelligence** — upload a CV (PDF/DOCX/TXT) and paste/fetch a JD; the
+  planner tailors questions to your projects and the role's stack.
+- **Adaptive follow-ups** — a fast Haiku classifier probes strong/weak answers
+  within a budget.
+- **Async evaluation** — Inngest evaluates each answer and runs a JD gap analysis
+  into a ranked study list; the report page polls while it runs.
 
 ## Prerequisites
 
@@ -19,15 +31,21 @@ Drizzle ORM + Neon Postgres · iron-session + bcryptjs · Axiom + OpenTelemetry.
 
 ```bash
 pnpm install
-cp .env.example .env.local        # then fill in DATABASE_URL + SESSION_PASSWORD
+cp .env.example .env.local        # fill in DATABASE_URL, SESSION_PASSWORD, ANTHROPIC_API_KEY
 pnpm db:migrate                   # create the tables
+pnpm db:seed                      # seed the question bank + rubrics
 pnpm user:create <username>       # create your first user (prompts for password)
 pnpm dev                          # http://localhost:3000
 ```
 
-Only `DATABASE_URL` and `SESSION_PASSWORD` are required to run locally. Axiom and
-Anthropic keys are optional — logging falls back to the console when Axiom is
-unset, and no LLM calls happen in Phase 0.
+`DATABASE_URL`, `SESSION_PASSWORD`, and `ANTHROPIC_API_KEY` are required for the
+practice flows. Axiom keys are optional (logging falls back to the console).
+Session evaluation runs **inline** by default; to run it asynchronously through
+Inngest locally, start the dev server alongside the app:
+
+```bash
+pnpm dev:inngest                  # Inngest dev server (discovers /api/inngest)
+```
 
 Generate a session secret:
 
