@@ -41,9 +41,24 @@ export interface TopicBreakdown {
   count: number;
 }
 
+export const gapItemSchema = z.object({
+  title: z.string(),
+  why: z.string(),
+  priority: z.enum(["high", "medium", "low"]),
+});
+
+export const gapAnalysisSchema = z.object({
+  summary: z.string(),
+  studyItems: z.array(gapItemSchema),
+});
+
+export type GapAnalysis = z.infer<typeof gapAnalysisSchema>;
+
 export interface SessionReport {
   overallScore: number; // 0–100
   answers: ReportAnswer[];
   topicBreakdown: TopicBreakdown[];
+  /** JD gap analysis — present only for eligible sessions (JD + length ≥ 8). */
+  gapAnalysis: GapAnalysis | null;
   generatedAt: string;
 }

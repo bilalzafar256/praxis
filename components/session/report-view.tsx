@@ -141,6 +141,9 @@ export function ReportView({
         <TabsList>
           <TabsTrigger value="answers">Per-answer feedback</TabsTrigger>
           <TabsTrigger value="topics">Topic breakdown</TabsTrigger>
+          {report.gapAnalysis ? (
+            <TabsTrigger value="gaps">Study list</TabsTrigger>
+          ) : null}
         </TabsList>
 
         <TabsContent value="answers" className="flex flex-col gap-4">
@@ -174,6 +177,45 @@ export function ReportView({
             </CardContent>
           </Card>
         </TabsContent>
+
+        {report.gapAnalysis ? (
+          <TabsContent value="gaps">
+            <Card>
+              <CardContent className="flex flex-col gap-4 pt-6">
+                <p className="text-sm text-[var(--muted-foreground)]">
+                  {report.gapAnalysis.summary}
+                </p>
+                <ol className="flex flex-col gap-3">
+                  {report.gapAnalysis.studyItems.map((item, i) => (
+                    <li
+                      key={i}
+                      className="flex gap-3 rounded-md border border-[var(--border)] p-3"
+                    >
+                      <span className="font-[family-name:var(--font-display)] text-lg font-bold text-[var(--muted-foreground)]">
+                        {i + 1}
+                      </span>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{item.title}</span>
+                          <Badge
+                            variant={
+                              item.priority === "high" ? "brand" : "outline"
+                            }
+                          >
+                            {item.priority}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-[var(--muted-foreground)]">
+                          {item.why}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );

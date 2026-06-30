@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { generateStructured } from "@/lib/ai/generate";
+import { findJdById } from "@/lib/db/repositories/job-descriptions";
 import { findQuestionsByIds } from "@/lib/db/repositories/question-bank";
 import { findActiveRubric } from "@/lib/db/repositories/rubrics";
 import {
@@ -9,7 +10,11 @@ import {
   setTurnEvaluation,
 } from "@/lib/db/repositories/sessions";
 import type { QuestionBankItem, Session, SessionTurn } from "@/lib/db/schema";
+import type { JdExtraction } from "@/lib/extraction/schemas";
+import { SESSION_EVALUATED, trySend } from "@/lib/inngest/client";
 import { logger } from "@/lib/observability/logger";
+
+import { analyzeJdGap } from "./gap-analysis";
 
 import {
   answerEvaluationSchema,
@@ -207,10 +212,32 @@ export async function evaluateSession(
     }),
   );
 
+  // JD gap analysis (Phase 4): eligible when a JD is linked and the session is
+  // long enough to give signal.
+  let gapAnalysis: SessionReport["gapAnalysis"] = null;
+  if (session.jdId) {
+    const jdRow = await findJdById(session.jdId, session.userId);
+    const jd = jdRow?.structuredJson as JdExtraction | undefined;
+    if (jd) {
+      gapAnalysis = await analyzeJdGap({
+        jd,
+        targetQuestionCount: session.targetQuestionCount,
+        answers: answers.map((a) => ({
+          topic: a.topic,
+          questionType: a.questionType,
+          score: a.score,
+        })),
+        userId: session.userId,
+        sessionId: session.id,
+      });
+    }
+  }
+
   const report: SessionReport = {
     overallScore,
     answers,
     topicBreakdown,
+    gapAnalysis,
     generatedAt: new Date().toISOString(),
   };
 
@@ -219,6 +246,18 @@ export async function evaluateSession(
     userId: session.userId,
     overallScore,
     reportJson: report,
+  });
+
+  await trySend(SESSION_EVALUATED, {
+    sessionId: session.id,
+    userId: session.userId,
+    overallScore,
+  });
+
+  log.info("Session evaluated", {
+    session_id: session.id,
+    overall_score: overallScore,
+    gap_items: gapAnalysis?.studyItems.length ?? 0,
   });
 
   return report;

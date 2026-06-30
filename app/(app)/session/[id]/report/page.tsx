@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
+import { ReportPreparing } from "@/components/session/report-preparing";
 import { ReportView } from "@/components/session/report-view";
 import { getSession } from "@/lib/auth/session";
 import { recordEvent } from "@/lib/db/repositories/events";
@@ -17,8 +18,15 @@ export default async function ReportPage({
 
   const session = await findSessionById(id, auth.userId);
   if (!session) notFound();
+
+  const topic = session.topicString ?? "Practice session";
+
+  // Still in progress — back to the session.
+  if (session.status === "in_progress") redirect(`/session/${id}`);
+
+  // Async evaluation in flight — show the polling state.
   if (session.status !== "completed" || !session.reportJson) {
-    redirect(`/session/${id}`);
+    return <ReportPreparing sessionId={id} topic={topic} />;
   }
 
   await recordEvent("evaluation_viewed", {
@@ -27,9 +35,6 @@ export default async function ReportPage({
   });
 
   return (
-    <ReportView
-      report={session.reportJson as SessionReport}
-      topic={session.topicString ?? "Practice session"}
-    />
+    <ReportView report={session.reportJson as SessionReport} topic={topic} />
   );
 }

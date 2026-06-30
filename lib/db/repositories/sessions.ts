@@ -168,6 +168,18 @@ export async function setTurnEvaluation(
     .where(eq(sessionTurns.id, turnId));
 }
 
+export async function updateSessionStatus(
+  id: string,
+  userId: string,
+  status: Session["status"],
+): Promise<void> {
+  const db = getDb();
+  await db
+    .update(sessions)
+    .set({ status })
+    .where(and(eq(sessions.id, id), eq(sessions.userId, userId)));
+}
+
 export async function completeSession(input: {
   id: string;
   userId: string;

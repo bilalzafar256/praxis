@@ -13,8 +13,10 @@ import {
   createSessionWithQuestions,
   findSessionById,
   getTurns,
+  updateSessionStatus,
 } from "@/lib/db/repositories/sessions";
 import type { CvExtraction, JdExtraction } from "@/lib/extraction/schemas";
+import { SESSION_COMPLETED, trySend } from "@/lib/inngest/client";
 import { logger } from "@/lib/observability/logger";
 import { withServerContext } from "@/lib/observability/server";
 
@@ -177,18 +179,28 @@ export async function finishSession(sessionId: string): Promise<ActionResult> {
       if (!session) {
         throw new Error("Session not found.");
       }
-      if (session.status === "in_progress") {
-        log.info("Evaluating session", { session_id: sessionId });
-        await evaluateSession(session);
-        await recordEvent("session_completed", {
-          userId,
-          properties: { session_id: sessionId },
-        });
+      if (session.status !== "in_progress") return;
+
+      // Mark evaluating, then hand off to the async pipeline. If Inngest isn't
+      // reachable (e.g. local dev without the dev server), evaluate inline so
+      // the app still works.
+      await updateSessionStatus(sessionId, userId, "evaluating");
+      await recordEvent("session_completed", {
+        userId,
+        properties: { session_id: sessionId },
+      });
+
+      const queued = await trySend(SESSION_COMPLETED, { sessionId, userId });
+      if (queued) {
+        log.info("Evaluation enqueued (async)", { session_id: sessionId });
+      } else {
+        log.info("Evaluating inline (no Inngest)", { session_id: sessionId });
+        await evaluateSession({ ...session, status: "evaluating" });
       }
     });
   } catch (err) {
-    log.error("Failed to evaluate session", err);
-    return { error: "Evaluation failed. Please try again in a moment." };
+    log.error("Failed to finish session", err);
+    return { error: "Couldn't finish the session. Please try again." };
   }
 
   redirect(`/session/${sessionId}/report`);
