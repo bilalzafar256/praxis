@@ -70,13 +70,26 @@ async function main() {
     throw new Error(`User "${username}" already exists.`);
   }
 
-  const password = await prompt("Password (min 8 chars): ", { hidden: true });
+  // Non-interactive path (CI / automation): take the password from
+  // PRAXIS_PASSWORD when stdin isn't a TTY, so the hidden prompt is skipped.
+  let password: string;
+  if (!process.stdin.isTTY) {
+    password = (process.env.PRAXIS_PASSWORD ?? "").trim();
+    if (!password) {
+      throw new Error(
+        "Non-interactive shell: set PRAXIS_PASSWORD to the desired password.",
+      );
+    }
+  } else {
+    password = await prompt("Password (min 8 chars): ", { hidden: true });
+    const confirm = await prompt("Confirm password: ", { hidden: true });
+    if (password !== confirm) {
+      throw new Error("Passwords do not match.");
+    }
+  }
+
   if (password.length < 8) {
     throw new Error("Password must be at least 8 characters.");
-  }
-  const confirm = await prompt("Confirm password: ", { hidden: true });
-  if (password !== confirm) {
-    throw new Error("Passwords do not match.");
   }
 
   const passwordHash = await hashPassword(password);
