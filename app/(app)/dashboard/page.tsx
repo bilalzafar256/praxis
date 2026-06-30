@@ -1,51 +1,86 @@
-import { Sparkles } from "lucide-react";
+import Link from "next/link";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { StartSessionCard } from "@/components/session/start-session-card";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { getSession } from "@/lib/auth/session";
+import { listSessions } from "@/lib/db/repositories/sessions";
 import { logger } from "@/lib/observability/logger";
 import { withServerContext } from "@/lib/observability/server";
 
-export default async function DashboardPage() {
-  const session = await getSession();
+function statusLabel(status: string): { label: string; variant: "brand" | "outline" | "default" } {
+  if (status === "completed") return { label: "Completed", variant: "brand" };
+  if (status === "in_progress") return { label: "In progress", variant: "outline" };
+  return { label: status, variant: "default" };
+}
 
-  await withServerContext(async () => {
-    logger
-      .child("dashboard")
-      .info("Dashboard viewed", { user_id: session.userId });
+export default async function DashboardPage() {
+  const auth = await getSession();
+  const userId = auth.userId!;
+
+  const sessions = await withServerContext(async () => {
+    logger.child("dashboard").info("Dashboard viewed", { user_id: userId });
+    return listSessions(userId);
   });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">
-          Welcome, {session.username}
+          Welcome, {auth.username}
         </h1>
         <p className="mt-1 text-[var(--muted-foreground)]">
-          Your practice sessions will live here.
+          Pick a topic and run a focused practice interview.
         </p>
       </div>
 
-      <Card className="border-dashed">
-        <CardHeader>
-          <div className="flex size-10 items-center justify-center rounded-md bg-[var(--muted)] text-[var(--primary)]">
-            <Sparkles className="size-5" />
+      <StartSessionCard />
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">Your sessions</h2>
+        {sessions.length === 0 ? (
+          <Card>
+            <CardContent className="py-8 text-center text-sm text-[var(--muted-foreground)]">
+              No sessions yet. Start your first one above.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {sessions.map((s) => {
+              const status = statusLabel(s.status);
+              const href =
+                s.status === "completed"
+                  ? `/session/${s.id}/report`
+                  : `/session/${s.id}`;
+              return (
+                <Link key={s.id} href={href}>
+                  <Card className="transition-colors hover:border-[var(--primary)]">
+                    <CardContent className="flex items-center justify-between gap-4 py-4">
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium">
+                          {s.topicString ?? "Practice session"}
+                        </span>
+                        <span className="text-xs text-[var(--muted-foreground)]">
+                          {s.targetQuestionCount} questions ·{" "}
+                          {new Date(s.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {s.overallScore != null ? (
+                          <span className="text-lg font-bold">
+                            {Math.round(Number(s.overallScore))}
+                          </span>
+                        ) : null}
+                        <Badge variant={status.variant}>{status.label}</Badge>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              );
+            })}
           </div>
-          <CardTitle>No sessions yet</CardTitle>
-          <CardDescription>
-            Starting a tailored interview session arrives in the next phase.
-            For now, the foundation is in place — auth, data, and logging.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm text-[var(--muted-foreground)]">
-          Phase 0 complete: you&apos;re signed in, and every action is traced.
-        </CardContent>
-      </Card>
+        )}
+      </section>
     </div>
   );
 }

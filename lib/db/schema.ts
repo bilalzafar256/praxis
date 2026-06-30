@@ -116,7 +116,141 @@ export const llmInvocations = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Phase 1 — practice sessions
+// ---------------------------------------------------------------------------
+
+export const difficulty = pgEnum("difficulty", ["junior", "mid", "senior"]);
+export const questionType = pgEnum("question_type", [
+  "conceptual",
+  "scenario",
+  "debugging",
+  "design",
+  "behavioral",
+]);
+export const sessionStatus = pgEnum("session_status", [
+  "in_progress",
+  "completed",
+  "abandoned",
+]);
+export const turnKind = pgEnum("turn_kind", [
+  "core_question",
+  "follow_up_question",
+  "user_answer",
+]);
+
+// question_bank — curated technical pool, seeded before launch.
+export const questionBank = pgTable(
+  "question_bank",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    topic: text("topic").notNull(), // react | node | sql | behavioral | …
+    subTopic: text("sub_topic"),
+    difficulty: difficulty("difficulty").notNull(),
+    questionType: questionType("question_type").notNull(),
+    stackTags: text("stack_tags").array().notNull().default(sql`'{}'`),
+    prompt: text("prompt").notNull(),
+    // Must-hit points the evaluator scores against.
+    modelAnswerPoints: jsonb("model_answer_points").notNull().default(sql`'[]'::jsonb`),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("question_bank_topic_idx").on(t.topic), // planner filters by topic
+    index("question_bank_difficulty_idx").on(t.difficulty),
+    index("question_bank_type_idx").on(t.questionType), // join to rubric
+  ],
+);
+
+// rubrics — versioned evaluation rubrics, one active per question_type.
+export const rubrics = pgTable(
+  "rubrics",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    questionType: questionType("question_type").notNull(),
+    version: integer("version").notNull().default(1),
+    criteria: jsonb("criteria").notNull(), // RubricCriteria[]
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("rubrics_type_active_idx").on(t.questionType, t.isActive), // active lookup
+  ],
+);
+
+// sessions — the central session record.
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cvId: uuid("cv_id"), // Phase 2
+    jdId: uuid("jd_id"), // Phase 2
+    topicString: text("topic_string"),
+    targetQuestionCount: integer("target_question_count").notNull(),
+    followUpBudget: integer("follow_up_budget").notNull().default(0),
+    status: sessionStatus("status").notNull().default("in_progress"),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    overallScore: numeric("overall_score", { precision: 5, scale: 2 }),
+    reportJson: jsonb("report_json"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("sessions_user_id_created_at_idx").on(t.userId, t.createdAt.desc()), // dashboard list
+    index("sessions_status_idx").on(t.status),
+  ],
+);
+
+// session_turns — append-only conversation log (one row per question/answer).
+export const sessionTurns = pgTable(
+  "session_turns",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+    kind: turnKind("kind").notNull(),
+    content: text("content").notNull(),
+    questionBankId: uuid("question_bank_id").references(() => questionBank.id, {
+      onDelete: "set null",
+    }),
+    parentTurnId: uuid("parent_turn_id"), // self-ref (answer→question, follow-up→answer)
+    evaluationJson: jsonb("evaluation_json"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("session_turns_session_id_sequence_idx").on(t.sessionId, t.sequence), // replay order
+    index("session_turns_question_bank_id_idx").on(t.questionBankId),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Event = typeof events.$inferSelect;
 export type LlmInvocation = typeof llmInvocations.$inferSelect;
+export type QuestionBankItem = typeof questionBank.$inferSelect;
+export type NewQuestionBankItem = typeof questionBank.$inferInsert;
+export type Rubric = typeof rubrics.$inferSelect;
+export type Session = typeof sessions.$inferSelect;
+export type NewSession = typeof sessions.$inferInsert;
+export type SessionTurn = typeof sessionTurns.$inferSelect;
+export type NewSessionTurn = typeof sessionTurns.$inferInsert;
