@@ -12,12 +12,14 @@ import {
   appendAnswer,
   createSessionWithQuestions,
   findSessionById,
+  getTurns,
 } from "@/lib/db/repositories/sessions";
 import type { CvExtraction, JdExtraction } from "@/lib/extraction/schemas";
 import { logger } from "@/lib/observability/logger";
 import { withServerContext } from "@/lib/observability/server";
 
 import { evaluateSession } from "./evaluator";
+import { maybeAddFollowUp } from "./followups";
 import { planSession } from "./planner";
 
 const log = logger.child("session.actions");
@@ -132,7 +134,7 @@ export async function submitAnswer(input: {
       if (!session || session.status !== "in_progress") {
         throw new Error("Session not found or already completed.");
       }
-      await appendAnswer({
+      const answerTurn = await appendAnswer({
         sessionId: parsed.data.sessionId,
         questionSequence: parsed.data.questionSequence,
         parentTurnId: parsed.data.questionTurnId,
@@ -142,6 +144,20 @@ export async function submitAnswer(input: {
         userId,
         properties: { session_id: parsed.data.sessionId },
       });
+
+      // Adaptive follow-up (Phase 3): classify the answer and maybe probe.
+      const turns = await getTurns(parsed.data.sessionId);
+      const answeredQuestionTurn = turns.find(
+        (t) => t.id === parsed.data.questionTurnId,
+      );
+      if (answeredQuestionTurn) {
+        await maybeAddFollowUp({
+          session,
+          turns,
+          answeredQuestionTurn,
+          answerTurn,
+        });
+      }
     });
   } catch (err) {
     log.error("Failed to record answer", err);

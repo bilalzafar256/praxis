@@ -131,6 +131,32 @@ export async function appendAnswer(input: {
   return turn;
 }
 
+/** Insert an adaptive follow-up question linked to the answer that triggered it. */
+export async function insertFollowUp(input: {
+  sessionId: string;
+  sequence: number;
+  parentAnswerTurnId: string;
+  content: string;
+  metadata: QuestionMetadata;
+}): Promise<SessionTurn> {
+  const db = getDb();
+  const [turn] = await db
+    .insert(sessionTurns)
+    .values({
+      sessionId: input.sessionId,
+      sequence: input.sequence,
+      kind: "follow_up_question",
+      content: input.content,
+      parentTurnId: input.parentAnswerTurnId,
+      metadata: input.metadata,
+    })
+    .returning();
+  if (!turn) {
+    throw new Error("Failed to insert follow-up.");
+  }
+  return turn;
+}
+
 export async function setTurnEvaluation(
   turnId: string,
   evaluationJson: unknown,

@@ -14,13 +14,15 @@ export interface ChatMessage {
   id: string;
   role: "question" | "answer";
   content: string;
+  isFollowUp?: boolean;
 }
 
 export interface CurrentQuestion {
   turnId: string;
   sequence: number;
   prompt: string;
-  number: number;
+  label: string;
+  isFollowUp: boolean;
 }
 
 function Bubble({ message }: { message: ChatMessage }) {
@@ -36,12 +38,21 @@ function Bubble({ message }: { message: ChatMessage }) {
         className={cn(
           "max-w-[85%] rounded-lg px-4 py-3",
           isQuestion
-            ? "rounded-tl-sm bg-[var(--card)] border border-[var(--border)]"
+            ? message.isFollowUp
+              ? "rounded-tl-sm border border-[var(--primary)]/40 bg-[var(--primary)]/8"
+              : "rounded-tl-sm bg-[var(--card)] border border-[var(--border)]"
             : "rounded-tr-sm bg-[var(--primary)] text-[var(--primary-foreground)]",
         )}
       >
         {isQuestion ? (
-          <Markdown>{message.content}</Markdown>
+          <>
+            {message.isFollowUp ? (
+              <span className="mb-1 inline-block text-xs font-medium uppercase tracking-wide text-[var(--primary)]">
+                ↳ Follow-up
+              </span>
+            ) : null}
+            <Markdown>{message.content}</Markdown>
+          </>
         ) : (
           <p className="whitespace-pre-wrap text-sm leading-relaxed">
             {message.content}
@@ -131,7 +142,10 @@ export function SessionChat({
             message={{
               id: current.turnId,
               role: "question",
-              content: `**Question ${current.number} of ${total}**\n\n${current.prompt}`,
+              isFollowUp: current.isFollowUp,
+              content: current.isFollowUp
+                ? current.prompt
+                : `**${current.label}**\n\n${current.prompt}`,
             }}
           />
         ) : null}
@@ -162,7 +176,7 @@ export function SessionChat({
             className="self-end"
           >
             {submitting ? <Loader2 className="animate-spin" /> : null}
-            {answered + 1 === total ? "Submit final answer" : "Submit & continue"}
+            {submitting ? "Checking your answer…" : "Submit answer"}
           </Button>
         </div>
       ) : (

@@ -9,10 +9,16 @@ import { anthropic } from "@ai-sdk/anthropic";
  * will introduce Haiku as a second, cheaper model id.
  */
 export const PRACTICE_MODEL = "claude-opus-4-8";
+/** Fast, cheap model for the Phase 3 answer classifier. */
+export const CLASSIFIER_MODEL = "claude-haiku-4-5";
 
 export function practiceModel() {
   // Reads ANTHROPIC_API_KEY from the environment.
   return anthropic(PRACTICE_MODEL);
+}
+
+export function modelFor(id: string) {
+  return anthropic(id);
 }
 
 /** USD per token, by model. Source: Anthropic pricing ($ per 1M tokens). */

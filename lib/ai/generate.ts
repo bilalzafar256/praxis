@@ -5,7 +5,7 @@ import { recordInvocation } from "@/lib/db/repositories/llm-invocations";
 import { logger } from "@/lib/observability/logger";
 import { withLLMSpan } from "@/lib/observability/llm-span";
 
-import { estimateCostUsd, PRACTICE_MODEL, practiceModel } from "./provider";
+import { estimateCostUsd, modelFor, PRACTICE_MODEL } from "./provider";
 
 const log = logger.child("ai");
 
@@ -17,6 +17,8 @@ export interface GenerateStructuredOptions<T> {
   system?: string;
   userId?: string | null;
   sessionId?: string | null;
+  /** Override the model (e.g. the fast classifier). Defaults to PRACTICE_MODEL. */
+  model?: string;
 }
 
 /**
@@ -28,13 +30,14 @@ export interface GenerateStructuredOptions<T> {
 export async function generateStructured<T>(
   options: GenerateStructuredOptions<T>,
 ): Promise<T> {
+  const model = options.model ?? PRACTICE_MODEL;
   const start = performance.now();
   try {
     const result = await withLLMSpan(
-      { model: PRACTICE_MODEL, purpose: options.purpose },
+      { model, purpose: options.purpose },
       async () => {
         const { object, usage } = await generateObject({
-          model: practiceModel(),
+          model: modelFor(model),
           schema: options.schema,
           system: options.system,
           prompt: options.prompt,
@@ -45,7 +48,7 @@ export async function generateStructured<T>(
           object,
           inputTokens,
           outputTokens,
-          costUsd: estimateCostUsd(PRACTICE_MODEL, inputTokens, outputTokens),
+          costUsd: estimateCostUsd(model, inputTokens, outputTokens),
         };
       },
     );
@@ -55,7 +58,7 @@ export async function generateStructured<T>(
       userId: options.userId,
       sessionId: options.sessionId,
       purpose: options.purpose,
-      model: PRACTICE_MODEL,
+      model: model,
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
       costUsd: result.costUsd,
@@ -78,7 +81,7 @@ export async function generateStructured<T>(
       userId: options.userId,
       sessionId: options.sessionId,
       purpose: options.purpose,
-      model: PRACTICE_MODEL,
+      model: model,
       inputTokens: 0,
       outputTokens: 0,
       costUsd: 0,
